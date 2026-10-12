@@ -1,0 +1,681 @@
+/* mizukusa-param — "Aqua Strip Chart / 水景の記録紙"
+ * オリジナルデザイン（共有テンプレ不使用）。
+ * 世界観: 水中を走る多チャンネル記録計。各パラメータ＝1本の横レーン（記録紙）。
+ *         目標レンジ＝安全な水路（帯）。逸脱＝珊瑚色のフレア。
+ * 視覚言語: 化学記号タイポ（下付き・単位）＋ tabular 数字。水中アクア×水草エメラルド×逸脱コーラル。
+ * 既定は light（澄んだ通水）／dark は沈んだ水中（両方 WCAG AA）。
+ * ------------------------------------------------------------------ */
+
+/* ---- 機能的リセット（最小） ---- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+* {
+  margin: 0;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+}
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+  height: auto;
+}
+input,
+button,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- トークン（light 既定） ---- */
+:root {
+  --bg: #e6f2ef;
+  --bg-2: #ffffff;
+  --paper: #f2faf8;
+  --ink: #0b2a2d;
+  --dim: #45696a;
+  --aqua: #0b877f; /* 通水・in-range のグラフ色 */
+  --aqua-ink: #06615b; /* 淡色地の上に置くアクアの文字 */
+  --accent-btn: #0a726b; /* 塗りボタン地（白文字が AA を満たす濃さ） */
+  --on-accent: #ffffff; /* 塗りボタン上の文字 */
+  --plant: #1a8f57; /* 水草エメラルド（副） */
+  --coral: #c33a24; /* 逸脱フレア */
+  --coral-ink: #a22f1c;
+  --band: rgba(11, 135, 127, 0.13);
+  --grid: rgba(12, 42, 45, 0.1);
+  --edge: rgba(12, 42, 45, 0.15);
+  --edge-strong: rgba(12, 42, 45, 0.28);
+  --flare: rgba(195, 58, 36, 0.26);
+  --pill-in-bg: rgba(11, 135, 127, 0.14);
+  --pill-in-ink: #06615b;
+  --pill-dev-bg: rgba(195, 58, 36, 0.14);
+  --pill-dev-ink: #a22f1c;
+  --focus: #0b877f;
+  --shadow: 0 1px 2px rgba(12, 42, 45, 0.08), 0 6px 20px rgba(12, 42, 45, 0.06);
+  --caustic-1: rgba(11, 135, 127, 0.07);
+  --caustic-2: rgba(26, 143, 87, 0.06);
+}
+
+/* dark: システム暗所（明示テーマ未指定時） */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #06171b;
+    --bg-2: #0b2329;
+    --paper: #08201f;
+    --ink: #e4f1ef;
+    --dim: #97bab9;
+    --aqua: #40d1ca;
+    --aqua-ink: #8fe6df;
+    --plant: #5cda90;
+    --coral: #ff8368;
+    --coral-ink: #ffb09d;
+    --accent-btn: #40d1ca;
+    --on-accent: #06171b;
+    --band: rgba(64, 209, 202, 0.15);
+    --grid: rgba(160, 210, 208, 0.12);
+    --edge: rgba(160, 210, 208, 0.18);
+    --edge-strong: rgba(160, 210, 208, 0.34);
+    --flare: rgba(255, 131, 104, 0.3);
+    --pill-in-bg: rgba(64, 209, 202, 0.16);
+    --pill-in-ink: #8fe6df;
+    --pill-dev-bg: rgba(255, 131, 104, 0.18);
+    --pill-dev-ink: #ffb09d;
+    --focus: #40d1ca;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 26px rgba(0, 0, 0, 0.35);
+    --caustic-1: rgba(64, 209, 202, 0.1);
+    --caustic-2: rgba(92, 218, 144, 0.07);
+  }
+}
+/* 明示テーマ（トグル） */
+:root[data-theme="dark"] {
+  --bg: #06171b;
+  --bg-2: #0b2329;
+  --paper: #08201f;
+  --ink: #e4f1ef;
+  --dim: #97bab9;
+  --aqua: #40d1ca;
+  --aqua-ink: #8fe6df;
+  --plant: #5cda90;
+  --coral: #ff8368;
+  --coral-ink: #ffb09d;
+  --accent-btn: #40d1ca;
+  --on-accent: #06171b;
+  --band: rgba(64, 209, 202, 0.15);
+  --grid: rgba(160, 210, 208, 0.12);
+  --edge: rgba(160, 210, 208, 0.18);
+  --edge-strong: rgba(160, 210, 208, 0.34);
+  --flare: rgba(255, 131, 104, 0.3);
+  --pill-in-bg: rgba(64, 209, 202, 0.16);
+  --pill-in-ink: #8fe6df;
+  --pill-dev-bg: rgba(255, 131, 104, 0.18);
+  --pill-dev-ink: #ffb09d;
+  --focus: #40d1ca;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 26px rgba(0, 0, 0, 0.35);
+  --caustic-1: rgba(64, 209, 202, 0.1);
+  --caustic-2: rgba(92, 218, 144, 0.07);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* ---- ベース ---- */
+html,
+body {
+  height: 100%;
+}
+body {
+  background:
+    radial-gradient(120% 80% at 12% -10%, var(--caustic-1), transparent 60%),
+    radial-gradient(90% 70% at 92% 0%, var(--caustic-2), transparent 55%),
+    var(--bg);
+  color: var(--ink);
+  font-family:
+    "Hiragino Sans",
+    "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP",
+    system-ui,
+    -apple-system,
+    sans-serif;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* スキップリンク */
+.skip {
+  position: absolute;
+  left: 8px;
+  top: -48px;
+  z-index: 20;
+  background: var(--accent-btn);
+  color: var(--on-accent);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: top 0.15s ease;
+}
+.skip:focus {
+  top: 8px;
+}
+
+/* ---- レイアウト ---- */
+.app {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: clamp(14px, 3vw, 28px) clamp(12px, 3vw, 24px) 64px;
+}
+
+/* トップバー（masthead ではない・計器のヘッダ帯） */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--edge);
+}
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+}
+.mark .ripple {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  color: var(--aqua);
+}
+.mark .word {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.mark .word b {
+  font-size: 1.02rem;
+  letter-spacing: 0.01em;
+}
+.mark .word small {
+  color: var(--dim);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.topbar .grow {
+  flex: 1 1 auto;
+}
+
+/* コントロール共通 */
+.ctl {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 1px solid var(--edge-strong);
+  border-radius: 10px;
+  background: var(--bg-2);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 0.9rem;
+  box-shadow: var(--shadow);
+}
+.ctl:hover {
+  border-color: var(--aqua);
+}
+.ctl--ghost {
+  background: transparent;
+  box-shadow: none;
+  border-color: var(--edge);
+}
+.ctl--primary {
+  background: var(--accent-btn);
+  color: var(--on-accent);
+  border-color: transparent;
+  font-weight: 700;
+}
+.ctl--primary:hover {
+  filter: brightness(1.05);
+  border-color: transparent;
+}
+
+select.ctl,
+input.ctl {
+  -webkit-appearance: none;
+  appearance: none;
+}
+select.ctl {
+  padding-right: 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position:
+    calc(100% - 16px) 55%,
+    calc(100% - 11px) 55%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+
+/* 水槽切替の見出し行 */
+.rackhead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+  margin: 18px 2px 12px;
+}
+.rackhead h1 {
+  font-size: clamp(1.25rem, 3.8vw, 1.72rem);
+  letter-spacing: 0.01em;
+  font-weight: 800;
+}
+.rackhead .meta {
+  color: var(--dim);
+  font-size: 0.86rem;
+}
+.rackhead .devcount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.rackhead .devcount.ok {
+  background: var(--pill-in-bg);
+  color: var(--pill-in-ink);
+}
+.rackhead .devcount.warn {
+  background: var(--pill-dev-bg);
+  color: var(--pill-dev-ink);
+}
+
+/* ---- ラック（レーンの積層） ---- */
+.rack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rack:focus {
+  outline: none;
+}
+
+.lane {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.lane.dev {
+  border-color: color-mix(in srgb, var(--coral) 45%, var(--edge));
+}
+
+/* 左レール：化学記号プレート＋読み取り値 */
+.lane-rail {
+  padding: 14px 14px;
+  border-right: 1px solid var(--edge);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--aqua) 5%, transparent),
+    transparent 40%
+  );
+}
+.chem {
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  color: var(--ink);
+}
+.chem sub {
+  font-size: 0.58em;
+  font-weight: 700;
+}
+.pname {
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+.reading {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  margin-top: 2px;
+}
+.reading .val {
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+.reading .unit {
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+.reading .none {
+  color: var(--dim);
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.pill {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.pill.in {
+  background: var(--pill-in-bg);
+  color: var(--pill-in-ink);
+}
+.pill.low,
+.pill.high {
+  background: var(--pill-dev-bg);
+  color: var(--pill-dev-ink);
+}
+.pill .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.target {
+  color: var(--dim);
+  font-size: 0.74rem;
+}
+.target b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* 右プロット：記録紙 */
+.lane-plot {
+  position: relative;
+  background: var(--paper);
+  min-width: 0;
+  padding: 8px 12px;
+}
+.lane-plot svg {
+  display: block;
+  width: 100%;
+  height: 112px;
+}
+.lane-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 112px;
+  padding: 8px;
+  color: var(--dim);
+  font-size: 0.84rem;
+  text-align: center;
+}
+.lane-empty .hint {
+  max-width: 30ch;
+}
+
+/* SVG 要素の色（クラスで着色） */
+.grid-line {
+  stroke: var(--grid);
+  stroke-width: 1;
+}
+.band-rect {
+  fill: var(--band);
+}
+.band-edge {
+  stroke: color-mix(in srgb, var(--aqua) 55%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+.series-line {
+  fill: none;
+  stroke: var(--aqua);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pt {
+  fill: var(--aqua);
+  stroke: var(--paper);
+  stroke-width: 1.5;
+}
+.pt.dev {
+  fill: var(--coral);
+}
+.pt-flare {
+  fill: var(--flare);
+}
+.axis-text {
+  fill: var(--dim);
+  font-size: 10px;
+}
+.edge-text {
+  fill: var(--aqua-ink);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+/* ---- 入力ドロワー ---- */
+.drawer {
+  margin-top: 20px;
+  background: var(--bg-2);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.drawer h2 {
+  font-size: 0.92rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 14px 18px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.drawer h2 .tab {
+  width: 10px;
+  height: 18px;
+  border-radius: 3px;
+  background: var(--aqua);
+}
+.drawer form {
+  padding: 12px 18px 18px;
+}
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px 14px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.field label {
+  font-size: 0.78rem;
+  color: var(--dim);
+  font-weight: 700;
+}
+.field label .u {
+  font-weight: 600;
+  opacity: 0.9;
+}
+.field input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--edge-strong);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  width: 100%;
+}
+.field.date {
+  grid-column: 1 / -1;
+  max-width: 220px;
+}
+.field input:focus-visible {
+  border-color: var(--aqua);
+}
+.drawer .actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.drawer .actions .spacer {
+  flex: 1 1 auto;
+}
+
+/* ---- アラート／トースト ---- */
+.alert {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  border: 1px solid;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.alert.err {
+  background: var(--pill-dev-bg);
+  color: var(--pill-dev-ink);
+  border-color: color-mix(in srgb, var(--coral) 40%, transparent);
+}
+.alert.ok {
+  background: var(--pill-in-bg);
+  color: var(--pill-in-ink);
+  border-color: color-mix(in srgb, var(--aqua) 40%, transparent);
+}
+
+/* ---- 空状態（全体） ---- */
+.blank {
+  text-align: center;
+  padding: 40px 18px;
+  border: 1px dashed var(--edge-strong);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--dim);
+}
+.blank .big {
+  font-size: 1.1rem;
+  color: var(--ink);
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+
+/* ---- フッタ／免責 ---- */
+.foot {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--edge);
+  color: var(--dim);
+  font-size: 0.8rem;
+}
+.foot p + p {
+  margin-top: 6px;
+}
+.foot a {
+  color: var(--aqua-ink);
+}
+
+/* ---- 404 ---- */
+.nf {
+  max-width: 560px;
+  margin: 12vh auto;
+  text-align: center;
+  padding: 0 20px;
+}
+.nf h1 {
+  font-size: 3rem;
+  color: var(--aqua);
+}
+.nf a {
+  color: var(--aqua-ink);
+  font-weight: 700;
+}
+
+/* ---- レスポンシブ ---- */
+@media (max-width: 620px) {
+  .lane {
+    grid-template-columns: 1fr;
+  }
+  .lane-rail {
+    border-right: none;
+    border-bottom: 1px solid var(--edge);
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+  }
+  .lane-rail .reading {
+    margin-left: auto;
+  }
+  .lane-rail .target {
+    flex-basis: 100%;
+  }
+  .mark .word small {
+    display: none;
+  }
+}
+
+/* 逸脱フレアの微弱パルス（reduced-motion では停止＝上のリセットで無効化される） */
+@keyframes flarepulse {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+.pt-flare {
+  animation: flarepulse 2.4s ease-in-out infinite;
+}
