@@ -77,7 +77,8 @@ function prefillMessage(form: Form): string {
   if (form.keys.length > 0)
     lines.push("この日の記録を読み込みました。変えた項目だけが上書きされます。");
   for (const { key, saved } of form.kept) {
-    if (!form.values[key]) continue;
+    const typed = form.values[key];
+    if (!typed || Number(typed) === saved) continue;
     const label = PARAM_DEFS.find((p) => p.key === key)?.label ?? key;
     lines.push(
       `${label}は入力中の値のままです（この日の記録は ${saved}）。記録すると上書きされます。`,
@@ -110,6 +111,8 @@ export default function AquaStrip() {
   const [alert, setAlert] = useState<{
     kind: "ok" | "err";
     msg: string;
+    // 記録ボタンから離れた位置に出るので、表示位置まで寄せるエラー。
+    reveal?: boolean;
   } | null>(null);
   const [theme, setTheme] = useState<"auto" | "light" | "dark">("auto");
   const [rangeDraft, setRangeDraft] = useState<Record<string, string>>({});
@@ -194,10 +197,11 @@ export default function AquaStrip() {
     return () => window.removeEventListener("storage", onStorage);
   }, [reloadPrefill]);
 
-  // エラーは画面上部に出るので、下の記録ボタンから押した人にも見えるようにする。
+  // 記録ボタンのエラーは画面上部に出るので、押した人に見えるようにする。
+  // （打鍵のたびに出うる保存失敗の警告では画面を動かさない）
   const alertRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (alert?.kind === "err")
+    if (alert?.reveal)
       alertRef.current?.scrollIntoView({ block: "nearest" });
   }, [alert]);
 
@@ -313,13 +317,14 @@ export default function AquaStrip() {
       setAlert({
         kind: "err",
         msg: "少なくとも1つのパラメータに数値を入力してください。",
+        reveal: true,
       });
       return;
     }
     // 日付が空や不完全なまま今日の記録を上書きしないよう、保存せずに知らせる。
     const date = dateRef.current?.value ?? "";
     if (!isISODate(date)) {
-      setAlert({ kind: "err", msg: "測定日を入力してください。" });
+      setAlert({ kind: "err", msg: "測定日を入力してください。", reveal: true });
       return;
     }
     const entry: Entry = {
@@ -395,7 +400,8 @@ export default function AquaStrip() {
         entries,
         activeTankId: activeTankId ?? tanks[0]?.id ?? null,
       };
-      applyPrefill(null);
+      // 取り込んだ記録で読み直す（打った値は残し、記録と違えば知らせる）。
+      reloadPrefill(next.entries, next.activeTankId);
       // 保存できなかった場合は persist が警告を出しているので、上書きしない。
       if (persist(next)) {
         setAlert({
