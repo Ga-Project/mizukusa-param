@@ -3,8 +3,7 @@
 # strictDepBuilds:
 #   pnpm 11 は未ビルドの依存(sharp / unrs-resolver 等ネイティブ binding)を
 #   ERR_PNPM_IGNORED_BUILDS で hard-fail させる。本製品は output:"export" の静的書き出しで、
-#   これらのビルド成果物を実行時に使わない(画像は images.unoptimized・lint は Pages ビルド
-#   ジョブで走らない)ため、ビルドは実行せず strict ゲートのみ無効化する(= 供給網の最小許可)。
+#   これらのビルド成果物を実行時に使わない(画像は images.unoptimized・出荷物には含まれない)ため、ビルドは実行せず strict ゲートのみ無効化する(= 供給網の最小許可)。
 #   注意: pnpm 11.8 では allowBuilds / onlyBuiltDependencies / ignoredBuiltDependencies を
 #         書いても ERR_PNPM_IGNORED_BUILDS は解消しない(検証済み)。strictDepBuilds:false のみ有効。
 #         allowBuilds 自体は pnpm が認識するキーで、未解決の依存があると install が末尾に
@@ -18,6 +17,10 @@ strictDepBuilds: false
 #   出荷物(out/)の攻撃面に到達しないものだけ。各エントリに根拠と再評価条件を付す。
 auditConfig:
   ignoreGhsas:
+    # cross-spawn: Windows で batch ファイルを起動するときのコマンド注入。経路は eslint 系のみで、
+    #   lint は macOS / Linux でだけ実行し、出荷物にも含まれない。
+    #   再評価: 次に依存を更新するときに一旦外して audit を走らせ、修正版が入っていれば撤去する。Windows で開発・CI を始める場合も撤去する。
+    - GHSA-ghv9-86vm-4v8m
     # --- dev ツール専用(eslint 系 transitive・lint 実行時のみ・出荷物に非含有) ---
     # brace-expansion: グロブ展開による DoS。攻撃者制御でない自作パターンにのみ作用する。
     - GHSA-3jxr-9vmj-r5cp

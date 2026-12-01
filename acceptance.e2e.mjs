@@ -202,6 +202,31 @@ export const items = {
       h.note(`幅${width}px: 横あふれなし`);
     }
   },
+
+  /** 刻みに合わない値が記録でき、読み込んだ値が別の日の記録に混ざらない */
+  record_odd_values: async (h) => {
+    await h.goto("/");
+    await record(h, "2026-05-01", { temp: 24.3, no3: 8.86 });
+    await setDate(h, "2026-05-01");
+    await setDate(h, "2026-05-02");
+    for (const key of ["temp", "no3"]) {
+      const left = await h.page.$eval(F[key], (el) => el.value);
+      if (left !== "") throw new Error(`別の日付に前の値が残っています: ${left}`);
+    }
+    const reading = (await laneState(h, "水温")).reading;
+    if (!reading.includes("24.3"))
+      throw new Error(`24.3 が記録されていません: ${reading}`);
+    // 打ち込んだ値は、記録のある日を通過しても消えない
+    await setDate(h, "2026-05-03");
+    await h.fill(F.temp, "25.1");
+    for (const date of ["2026-05-01", "2026-05-04"]) {
+      await setDate(h, date);
+      const typed = await h.page.$eval(F.temp, (el) => el.value);
+      if (typed !== "25.1")
+        throw new Error(`打ち込んだ値が失われました（${date}）: ${typed}`);
+    }
+    h.note("半端な値の記録と、日付変更時の欄の扱いを確認");
+  },
 };
 
 /**

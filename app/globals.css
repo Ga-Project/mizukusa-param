@@ -75,6 +75,7 @@ select {
 /* dark: システム暗所（明示テーマ未指定時） */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
+    color-scheme: dark;
     --bg: #06171b;
     --bg-2: #0b2329;
     --paper: #08201f;
@@ -138,9 +139,11 @@ select {
 }
 
 /* ---- ベース ---- */
-html,
+html {
+  min-height: 100%;
+}
 body {
-  height: 100%;
+  min-height: 100vh;
 }
 body {
   background:
@@ -173,7 +176,10 @@ body {
 .skip {
   position: absolute;
   left: 8px;
-  top: -48px;
+  top: -56px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
   z-index: 20;
   background: var(--accent-btn);
   color: var(--on-accent);
@@ -622,8 +628,123 @@ select.ctl {
 .foot p + p {
   margin-top: 6px;
 }
-.foot a {
+.foot a,
+.help a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  line-height: 1.6;
   color: var(--aqua-ink);
+}
+.help {
+  font-size: 0.82rem;
+}
+.drawer .help {
+  padding: 0 18px;
+}
+.prefill-note {
+  color: var(--aqua-ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.prefill-note:not(:empty) {
+  margin-top: 10px;
+}
+
+/* ---- 手引きページ（記録紙の裏面に刷った手順書） ---- */
+.guide {
+  max-width: 760px;
+}
+.guide .mark {
+  min-height: 44px;
+  color: inherit;
+  text-decoration: none;
+}
+.guide .topbar .ctl,
+.guide .cta .ctl {
+  text-decoration: none;
+}
+.guide .cta {
+  margin-top: 28px;
+}
+.guide .cta .ctl {
+  width: 100%;
+  justify-content: center;
+}
+.guide .nw {
+  white-space: nowrap;
+}
+.guide .sub {
+  display: block;
+}
+.guide h1 {
+  font-size: clamp(1.4rem, 5vw, 2rem);
+  font-weight: 800;
+  line-height: 1.35;
+  margin: 24px 0 12px;
+}
+.guide .lede {
+  color: var(--dim);
+  line-height: 1.8;
+}
+.guide section {
+  margin-top: 28px;
+  padding: 18px;
+  background: var(--bg-2);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  line-height: 1.8;
+}
+.guide h2 {
+  font-size: 1.05rem;
+  font-weight: 800;
+  border-left: 10px solid var(--aqua);
+  padding-left: 10px;
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+.guide section p + p,
+.guide .tablewrap + p,
+.guide p + .tablewrap {
+  margin-top: 12px;
+}
+.guide ol,
+.guide ul {
+  padding-left: 1.4em;
+}
+.guide .tablewrap {
+  overflow-x: auto;
+  background: var(--paper);
+  border-radius: 10px;
+}
+.guide table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+}
+.guide th,
+.guide td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--grid);
+}
+.guide thead th {
+  color: var(--dim);
+  font-size: 0.76rem;
+}
+@media (max-width: 420px) {
+  .guide section {
+    padding: 14px 12px;
+  }
+  .guide th,
+  .guide td {
+    padding: 8px 6px;
+  }
+  .guide table {
+    font-size: 0.8rem;
+  }
 }
 
 /* ---- 404 ---- */

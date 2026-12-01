@@ -13,10 +13,17 @@ import {
   makeId,
   upsertEntry,
   entryValues,
+  prefillDraft,
   normalizeRange,
 } from "../lib/water.mjs";
-import { loadState, saveState, emptyState } from "../lib/storage.mjs";
+import {
+  loadState,
+  saveState,
+  emptyState,
+  STORAGE_KEY,
+} from "../lib/storage.mjs";
 import { makeBackup, validateBackup, isISODate } from "../lib/backup.mjs";
+import { THEME_KEY } from "../lib/site.mjs";
 
 type Range = { min: number; max: number };
 type Tank = { id: string; name: string; ranges: Record<string, Range> };
@@ -33,13 +40,15 @@ type State = {
   activeTankId: string | null;
 };
 
+// 手引きは新しいタブで開く（入力途中の値を失わないため）。
+const GUIDE_HREF = `${process.env.NEXT_PUBLIC_BASE_PATH || ""}/guide/`;
+
 const STATUS_LABEL: Record<string, string> = {
   in: "レンジ内",
   low: "下限を下回る",
   high: "上限を超える",
   none: "未測定",
 };
-const THEME_KEY = "mizukusa-param:theme";
 
 function todayISO(): string {
   const d = new Date();
@@ -51,6 +60,30 @@ function emptyDraft(): Record<string, string> {
   const d: Record<string, string> = { date: "" };
   for (const p of PARAM_DEFS) d[p.key] = "";
   return d;
+}
+
+type Form = {
+  values: Record<string, string>;
+  keys: string[];
+  kept: { key: string; saved: number }[];
+};
+
+function emptyForm(): Form {
+  return { values: emptyDraft(), keys: [], kept: [] };
+}
+
+function prefillMessage(form: Form): string {
+  const lines: string[] = [];
+  if (form.keys.length > 0)
+    lines.push("この日の記録を読み込みました。変えた項目だけが上書きされます。");
+  for (const { key, saved } of form.kept) {
+    if (!form.values[key]) continue;
+    const label = PARAM_DEFS.find((p) => p.key === key)?.label ?? key;
+    lines.push(
+      `${label}は入力中の値のままです（この日の記録は ${saved}）。記録すると上書きされます。`,
+    );
+  }
+  return lines.join(" ");
 }
 
 function ChemMark({ symbol }: { symbol: { t: string; sub?: string }[] }) {
@@ -71,9 +104,9 @@ export default function AquaStrip() {
     () => emptyState() as unknown as State,
   );
   const [hydrated, setHydrated] = useState(false);
-  const [draft, setDraft] = useState<Record<string, string>>(() =>
-    emptyDraft(),
-  );
+  // 下書きの値と「自動で埋めた欄」は必ず一緒に更新する（片方だけ古いと打った値が消える）。
+  const [form, setForm] = useState<Form>(emptyForm);
+  const draft = form.values;
   const [alert, setAlert] = useState<{
     kind: "ok" | "err";
     msg: string;
@@ -84,6 +117,17 @@ export default function AquaStrip() {
   // 日付欄は非制御(ref)にする。制御コンポーネントだと入力途中の再レンダーが
   // ネイティブ date セグメントの打鍵と競合して値が壊れる（ピッカー選択も打鍵も）。
   const dateRef = useRef<HTMLInputElement>(null);
+  // 記録済みの値を読み込む。日付・水槽・データが変わったら前に読み込んだ値を空に戻し、
+  // 別の日や別の水槽の値がそのまま記録されないようにする。
+  const applyPrefill = useCallback(
+    (existing: Record<string, number> | null) => {
+      setForm((f) => {
+        const r = prefillDraft(f.values, f.keys, existing);
+        return { values: r.draft, keys: r.keys, kept: r.kept };
+      });
+    },
+    [],
+  );
 
   // マウント後に端末内データを復元（SSR と初期描画のズレを避ける）。
   useEffect(() => {
@@ -111,10 +155,51 @@ export default function AquaStrip() {
     [state.entries, activeTank],
   );
 
-  // 水槽を切り替えたらレンジ入力の一時 draft を破棄し、切替先の値を表示する。
+  // effect から最新の記録と表示中の水槽を参照する（記録のたびに effect を走らせないため ref）。
+  const entriesRef = useRef(state.entries);
+  entriesRef.current = state.entries;
+  const activeIdRef = useRef(activeTank?.id);
+  activeIdRef.current = activeTank?.id;
+
+  // 選んでいる日付に、指定の水槽の記録があれば読み込み直す。
+  const reloadPrefill = useCallback(
+    (entries: Entry[], tankId: string | null | undefined) => {
+      const date = dateRef.current?.value ?? "";
+      applyPrefill(
+        tankId && isISODate(date) ? entryValues(entries, tankId, date) : null,
+      );
+    },
+    [applyPrefill],
+  );
+
+  // 復元の完了時と水槽の切替時: レンジ入力の一時 draft を破棄し、記録欄を読み込み直す。
   useEffect(() => {
     setRangeDraft({});
-  }, [activeTank?.id]);
+    if (hydrated) reloadPrefill(entriesRef.current, activeTank?.id);
+  }, [activeTank?.id, hydrated, reloadPrefill]);
+
+  // 別のタブで記録されたら読み直す（古い内容で上書きして記録を消さないため）。
+  // 表示中の水槽は、残っていれば切り替えない。
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== STORAGE_KEY) return;
+      const fresh = loadState() as unknown as State;
+      const activeTankId = fresh.tanks.some((t) => t.id === activeIdRef.current)
+        ? (activeIdRef.current ?? null)
+        : fresh.activeTankId;
+      setState({ ...fresh, activeTankId });
+      reloadPrefill(fresh.entries, activeTankId);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [reloadPrefill]);
+
+  // エラーは画面上部に出るので、下の記録ボタンから押した人にも見えるようにする。
+  const alertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (alert?.kind === "err")
+      alertRef.current?.scrollIntoView({ block: "nearest" });
+  }, [alert]);
 
   // 保存の成否を返す。呼び出し側は true のときだけ成功メッセージを出すこと
   // （失敗警告を成功アラートで上書きすると、消えるデータを「記録しました」と伝えてしまう）。
@@ -231,8 +316,12 @@ export default function AquaStrip() {
       });
       return;
     }
-    const rawDate = dateRef.current?.value ?? "";
-    const date = isISODate(rawDate) ? rawDate : todayISO();
+    // 日付が空や不完全なまま今日の記録を上書きしないよう、保存せずに知らせる。
+    const date = dateRef.current?.value ?? "";
+    if (!isISODate(date)) {
+      setAlert({ kind: "err", msg: "測定日を入力してください。" });
+      return;
+    }
     const entry: Entry = {
       id: makeId(Date.now(), Math.random()),
       tankId: activeTank.id,
@@ -247,7 +336,7 @@ export default function AquaStrip() {
       ...state,
       entries: upsertEntry(state.entries, entry) as Entry[],
     });
-    setDraft(emptyDraft());
+    setForm(emptyForm());
     if (dateRef.current) dateRef.current.value = todayISO();
     // 保存できなかった場合は persist が警告を出しているので、上書きしない。
     if (saved) {
@@ -306,6 +395,7 @@ export default function AquaStrip() {
         entries,
         activeTankId: activeTankId ?? tanks[0]?.id ?? null,
       };
+      applyPrefill(null);
       // 保存できなかった場合は persist が警告を出しているので、上書きしない。
       if (persist(next)) {
         setAlert({
@@ -386,7 +476,6 @@ export default function AquaStrip() {
           type="button"
           className="ctl ctl--ghost"
           onClick={cycleTheme}
-          aria-label="配色を切り替える"
         >
           {themeLabel}
         </button>
@@ -395,6 +484,7 @@ export default function AquaStrip() {
       <main id="content" tabIndex={-1}>
         {alert && (
           <div
+            ref={alertRef}
             className={`alert ${alert.kind}`}
             role={alert.kind === "err" ? "alert" : "status"}
           >
@@ -498,6 +588,11 @@ export default function AquaStrip() {
               <br />
               目標レンジ帯つきの推移グラフが各項目のレーンに描かれます。
             </p>
+            <p className="help">
+              <a href={GUIDE_HREF} target="_blank" rel="noopener">
+                はじめての方へ: 水質記録のつけ方（新しいタブ）
+              </a>
+            </p>
           </div>
         )}
 
@@ -507,6 +602,11 @@ export default function AquaStrip() {
             <span className="tab" aria-hidden="true" />
             測定を記録
           </h2>
+          <p className="help">
+            <a href={GUIDE_HREF} target="_blank" rel="noopener">
+              試薬の単位が違うときの読み替え（新しいタブ）
+            </a>
+          </p>
           <form onSubmit={submit}>
             <div className="field-grid">
               <div className="field date">
@@ -519,21 +619,13 @@ export default function AquaStrip() {
                   defaultValue=""
                   onChange={(e) => {
                     // 既存の測定がある日付を選んだら、その値を各欄に読み込む（マージ編集を直感的に）。
+                    // 記録の無い日付や空欄に変えたら、前に読み込んだ値は残さない。
                     const date = e.target.value;
-                    if (!activeTank || !isISODate(date)) return;
-                    const existing = entryValues(
-                      state.entries,
-                      activeTank.id,
-                      date,
+                    applyPrefill(
+                      activeTank && isISODate(date)
+                        ? entryValues(state.entries, activeTank.id, date)
+                        : null,
                     );
-                    if (!existing) return;
-                    const preload: Record<string, string> = {};
-                    for (const p of PARAM_DEFS)
-                      preload[p.key] =
-                        existing[p.key] !== undefined
-                          ? String(existing[p.key])
-                          : "";
-                    setDraft(preload);
                   }}
                   suppressHydrationWarning
                 />
@@ -548,17 +640,26 @@ export default function AquaStrip() {
                     id={`f-${p.key}`}
                     type="number"
                     inputMode="decimal"
-                    step={p.step}
+                    step="any"
                     aria-label={`${p.label}${p.unit ? `（${p.unit}）` : ""}`}
                     placeholder={p.hint}
                     value={draft[p.key]}
-                    onChange={(e) =>
-                      setDraft({ ...draft, [p.key]: e.target.value })
-                    }
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      // 自分で打ち直した欄は、自動読み込みの扱いから外す。
+                      setForm((f) => ({
+                        values: { ...f.values, [p.key]: value },
+                        keys: f.keys.filter((k) => k !== p.key),
+                        kept: f.kept,
+                      }));
+                    }}
                   />
                 </div>
               ))}
             </div>
+            <p className="prefill-note" role="status">
+              {prefillMessage(form)}
+            </p>
             <div className="actions">
               <button type="submit" className="ctl ctl--primary">
                 記録する
@@ -617,16 +718,24 @@ export default function AquaStrip() {
                   </label>
                   <div
                     style={{ display: "flex", gap: 8, alignItems: "center" }}
+                    onBlur={(e) => {
+                      // 下限→上限の移動では入れ替えない（打ち終える前に値が動くため）。
+                      // 別ウィンドウへ移っただけのときは、欄がまだ選ばれているので揃えない。
+                      if (
+                        !e.currentTarget.contains(e.relatedTarget) &&
+                        !e.currentTarget.contains(document.activeElement)
+                      )
+                        commitRange(p.key);
+                    }}
                   >
                     <input
                       type="number"
-                      step={p.step}
+                      step="any"
                       aria-label={`${p.label} 下限`}
                       value={rangeVal(p.key, "min")}
                       onChange={(e) =>
                         setRangeLive(p.key, "min", e.target.value)
                       }
-                      onBlur={() => commitRange(p.key)}
                       style={{ minWidth: 0 }}
                     />
                     <span className="target" aria-hidden="true">
@@ -634,13 +743,12 @@ export default function AquaStrip() {
                     </span>
                     <input
                       type="number"
-                      step={p.step}
+                      step="any"
                       aria-label={`${p.label} 上限`}
                       value={rangeVal(p.key, "max")}
                       onChange={(e) =>
                         setRangeLive(p.key, "max", e.target.value)
                       }
-                      onBlur={() => commitRange(p.key)}
                       style={{ minWidth: 0 }}
                     />
                   </div>
@@ -652,6 +760,11 @@ export default function AquaStrip() {
       </main>
 
       <footer className="foot">
+        <p>
+          <a href={GUIDE_HREF} target="_blank" rel="noopener">
+            水質記録のつけ方（記録する項目・単位の読み替え・バックアップ／新しいタブ）
+          </a>
+        </p>
         <p>
           「水景ログ」は測定値をこの端末内（ブラウザ）にのみ保存します。サーバーへの送信・アカウント登録はありません。機種変更・ブラウザ変更の前にバックアップを書き出してください。
         </p>

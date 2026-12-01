@@ -207,14 +207,18 @@ export function summarize(entries, tank) {
   return { total: tankEntries.length, measurements, deviations, latest, byKey };
 }
 
-/** 数値をパラメータの小数桁で整形（NaN は "—"）。 */
+/**
+ * 数値をパラメータの小数桁で整形（NaN は "—"）。測定値の桁が多いときは3桁まで残し、
+ * 丸めた表示がレンジ判定と食い違わないようにする（25.2 を「25」で超過と出さない）。
+ */
 export function fmt(value, key) {
   const d = PARAM_BY_KEY[key];
   const dec = d ? d.decimals : 2;
   const n = Number(value);
   if (value === null || value === undefined || value === "" || Number.isNaN(n))
     return "—";
-  return n.toFixed(dec);
+  const typed = (String(n).split(".")[1] || "").length;
+  return n.toFixed(Math.min(3, Math.max(dec, typed)));
 }
 
 /**
@@ -242,6 +246,33 @@ export function upsertEntry(entries, entry) {
 export function entryValues(entries, tankId, date) {
   const e = entries.find((en) => en.tankId === tankId && en.date === date);
   return e ? e.values : null;
+}
+
+/**
+ * 記録フォームの自動読み込み。前に自動で読み込んだ欄を空に戻してから、
+ * existing（選んだ日付の記録の values。無ければ null）を流し込む。
+ * ユーザーが自分で打った欄は prefilledKeys に含めないことで残る。
+ * 次の呼び出しには、戻り値の keys をそのまま prefilledKeys として渡すこと。
+ * @returns {{ draft: Record<string,string>, keys: string[], kept: {key:string, saved:number}[] }}
+ *   keys=今回自動で埋めた欄 / kept=打ち込み済みで残した欄のうち、この日の記録と値が違うもの
+ */
+export function prefillDraft(draft, prefilledKeys, existing) {
+  const next = { ...draft };
+  for (const k of prefilledKeys) next[k] = "";
+  const keys = [];
+  const kept = [];
+  for (const p of PARAM_DEFS) {
+    const saved = existing ? existing[p.key] : undefined;
+    if (saved === undefined) continue;
+    // 打ち込み済みの欄は上書きしない。
+    if (!next[p.key]) {
+      next[p.key] = String(saved);
+      keys.push(p.key);
+    } else if (Number(next[p.key]) !== Number(saved)) {
+      kept.push({ key: p.key, saved });
+    }
+  }
+  return { draft: next, keys, kept };
 }
 
 /** レンジを正規化（min <= max を強制。両方数値のときだけ swap 判定する）。 */

@@ -13,6 +13,7 @@ import {
   upsertEntry,
   entryValues,
   normalizeRange,
+  prefillDraft,
 } from "../app/lib/water.mjs";
 
 test("classify: レンジ内/下限/上限/未測定を判定する", () => {
@@ -153,7 +154,51 @@ test("normalizeRange: min>max を swap、正常はそのまま", () => {
 test("fmt: パラメータの小数桁で整形、無効値は —", () => {
   assert.equal(fmt(7, "ph"), "7.0");
   assert.equal(fmt(10, "no3"), "10"); // decimals 0
+  // 半端な値は丸めて隠さない（判定と表示を食い違わせない）
+  assert.equal(fmt(25.2, "no3"), "25.2");
+  assert.equal(fmt(6.85, "ph"), "6.85");
+  assert.equal(fmt(8.8612, "no3"), "8.861");
   assert.equal(fmt(0.5, "po4"), "0.50"); // decimals 2
   assert.equal(fmt("", "ph"), "—");
   assert.equal(fmt(null, "kh"), "—");
+});
+
+test("prefillDraft: 記録のある日付の値を読み込み、打ち込んだ欄は残す", () => {
+  const draft = { date: "", ph: "", kh: "4" };
+  const r = prefillDraft(draft, [], { ph: 6.8 });
+  assert.equal(r.draft.ph, "6.8");
+  assert.equal(r.draft.kh, "4");
+  assert.deepEqual(r.keys, ["ph"]);
+});
+
+test("prefillDraft: 記録の無い日付へ変えたら読み込んだ値を残さない", () => {
+  const first = prefillDraft({ ph: "", kh: "" }, [], { ph: 6.8, kh: 4 });
+  const second = prefillDraft(first.draft, first.keys, null);
+  assert.equal(second.draft.ph, "");
+  assert.equal(second.draft.kh, "");
+  assert.deepEqual(second.keys, []);
+});
+
+test("prefillDraft: 自分で打ち直して対象から外した欄は消さない", () => {
+  const second = prefillDraft({ ph: "7.0", kh: "4" }, ["kh"], null);
+  assert.equal(second.draft.ph, "7.0");
+  assert.equal(second.draft.kh, "");
+});
+
+test("prefillDraft: 打ち込んだ欄は記録のある日付を選んでも上書きしない", () => {
+  const r = prefillDraft({ ph: "7.0", kh: "" }, [], { ph: 6.8, kh: 4 });
+  assert.equal(r.draft.ph, "7.0");
+  assert.equal(r.draft.kh, "4");
+  assert.deepEqual(r.keys, ["kh"]);
+  assert.deepEqual(r.kept, [{ key: "ph", saved: 6.8 }]);
+  // 次の日付へ移っても、打ち込んだ欄は残る（返した keys を引き継ぐ）。
+  const next = prefillDraft(r.draft, r.keys, null);
+  assert.equal(next.draft.ph, "7.0");
+  assert.equal(next.draft.kh, "");
+});
+
+test("prefillDraft: 渡した下書きを書き換えない", () => {
+  const draft = { ph: "6.8" };
+  prefillDraft(draft, ["ph"], null);
+  assert.equal(draft.ph, "6.8");
 });

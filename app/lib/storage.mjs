@@ -4,7 +4,7 @@
 import { validateBackup, STATE_VERSION } from "./backup.mjs";
 import { defaultRanges } from "./water.mjs";
 
-const KEY = "mizukusa-param:v1";
+export const STORAGE_KEY = "mizukusa-param:v1";
 
 /** 初回起動時の空 state（水槽1つ・エントリなし）。 */
 export function emptyState() {
@@ -26,7 +26,7 @@ export function loadState() {
     // （storage access がブロックされた埋め込み/設定）。参照ごと try の内側に置く。
     const ls = window.localStorage;
     if (!ls) return emptyState();
-    raw = ls.getItem(KEY);
+    raw = ls.getItem(STORAGE_KEY);
   } catch {
     return emptyState();
   }
@@ -49,7 +49,7 @@ export function saveState(state) {
     // loadState と同じ理由でプロパティ参照ごと try の内側に置く（SecurityError 対策）。
     const ls = window.localStorage;
     if (!ls) return false;
-    ls.setItem(KEY, JSON.stringify({ app: "mizukusa-param", ...state }));
+    ls.setItem(STORAGE_KEY, JSON.stringify({ app: "mizukusa-param", ...state }));
     return true;
   } catch {
     return false;
